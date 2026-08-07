@@ -5,12 +5,14 @@ description = "codeagent using crewAI"
 authors = [{ name = "Your Name", email = "you@example.com" }]
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    "crewai[tools]==1.14.4"
+    "crewai[tools]==1.14.4",
+    "textual>=0.60"
 ]
 
 [project.scripts]
 codeagent = "codeagent.main:run"
 run_crew = "codeagent.main:run"
+run_tui = "codeagent.main:run_tui"
 train = "codeagent.main:train"
 replay = "codeagent.main:replay"
 test = "codeagent.main:test"
