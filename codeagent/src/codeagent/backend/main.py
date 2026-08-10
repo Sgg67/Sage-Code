@@ -8,8 +8,11 @@ from langchain_core.messages import HumanMessage
 from langchain_core.prompts import PromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from datetime import datetime
-from codeagent.crew import Codeagent
+from codeagent.backend.crew import Codeagent
 import json
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # filter for syntax warnings
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")

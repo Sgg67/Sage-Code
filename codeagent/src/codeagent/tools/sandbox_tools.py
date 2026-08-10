@@ -1,12 +1,22 @@
 # add necessary modules
 from crewai.tools import tool
 from pathlib import Path
+import os
+import shlex
 import shutil
 import subprocess
 
 # set the path of the sandbox directory
 SANDBOX_DIR = Path(__file__).parents[3] / "sandbox"
 SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
+
+# uv's cache and this project live on volumes/paths that don't support
+# hardlinking (e.g. a redirected Downloads folder), so every `uv` install
+# prints "Failed to hardlink files... falling back to full copy". The
+# fallback is harmless, but telling uv to copy up front skips the failed
+# attempt and the warning noise. Applies to every `uv` subprocess call
+# below and in run_sandbox_python, since they inherit this process's env.
+os.environ.setdefault("UV_LINK_MODE", "copy")
 
 # function that resets the sandbox and adds the necessary dependencies
 def reset_sandbox() -> None:
@@ -29,6 +39,16 @@ def reset_sandbox() -> None:
     # scanner the design/tasks require the security_engineer to run.
     subprocess.run(["uv", "add", "--dev", "pytest"], cwd=SANDBOX_DIR, check=True)
     subprocess.run(["uv", "add", "--dev", "bandit"], cwd=SANDBOX_DIR, check=True)
+
+    # Without this, `bandit -r .` recursively scans .venv/Lib/site-packages
+    # too -- thousands of third-party files, ~2 minutes, and a flood of
+    # findings in dependency code that have nothing to do with the app the
+    # agents wrote. Bandit auto-discovers a `.bandit` ini file by walking the
+    # scan target, so this applies with no extra flags the agent has to
+    # remember to pass.
+    # Paths must be `./`-prefixed (or absolute) -- a bare ".venv" doesn't
+    # match bandit's path-prefix exclusion check and silently scans it anyway.
+    (SANDBOX_DIR / ".bandit").write_text("[bandit]\nexclude = ./.venv,./.git\n")
 
 # list all the files in the sandbox
 @tool("List Sandbox Files")
@@ -87,33 +107,86 @@ def write_sandbox_file(filename: str, content: str) -> str:
     # return the amount of characters returned to the file
     return f"Wrote {len(content)} characters to {filename}."
 
-# a function that runs the python file in the sandbox
-@tool("Run Sandbox Python File")
-def run_sandbox_python(filename: str) -> str:
+# install an additional dependency into the sandbox's uv project
+@tool("Install Sandbox Package")
+def install_sandbox_package(package: str) -> str:
     """
-    Execute a Python file from the sandbox directory using the local uv
-    install, with the sandbox as the working directory, running the code
-    in the sandbox's uv project, and return whatever the script printed
-    to stdout.
+    Add and install a Python package into the sandbox's uv project, so it
+    can be imported by code in the sandbox. Use this whenever your design
+    needs a package that isn't already installed (e.g. flask, pyjwt) --
+    reset_sandbox() only pre-installs fastapi, bcrypt, oauth2, sqlalchemy,
+    python-jose, pytest, and bandit, so anything else must be installed
+    explicitly with this tool before you import it, or `uv run` will fail
+    with a ModuleNotFoundError.
 
     Args:
-        filename: The name of the Python file to run (e.g. "solution.py").
+        package: The package name to install (e.g. "flask", "pyjwt"), or
+            "package-name --dev" to add it as a dev-only dependency.
     Returns:
-        The text printed to stdout by the executed script.
+        The combined stdout/stderr and exit code of `uv add`, so you can
+        confirm the install actually succeeded before relying on it.
     """
-    # run the file with uv
+    args = shlex.split(package)
     result = subprocess.run(
-        ["uv", "run", filename],
+        ["uv", "add", *args],
         cwd=SANDBOX_DIR,
         capture_output=True,
         text=True,
         timeout=300,
     )
-    # return the result
-    return result.stdout
+    return (
+        f"exit code: {result.returncode}\n"
+        f"stdout:\n{result.stdout}\n"
+        f"stderr:\n{result.stderr}"
+    )
+
+
+# a function that runs the python file in the sandbox
+@tool("Run Sandbox Python File")
+def run_sandbox_python(command: str) -> str:
+    """
+    Execute a command from the sandbox directory using the local uv install,
+    with the sandbox as the working directory, running it in the sandbox's
+    uv project, and return what it printed. To install a new package, use
+    the "Install Sandbox Package" tool instead of running "uv add ..." here.
+
+    Args:
+        command: A Python filename to run (e.g. "solution.py"), or a full
+            command line including arguments (e.g. "pytest -v" or
+            "bandit -r ."). Split on whitespace and passed to `uv run` as
+            separate arguments -- not run through a shell.
+    Returns:
+        The combined stdout/stderr and exit code of the executed command,
+        so failures (e.g. a missing target argument) are visible instead of
+        silently discarded.
+    """
+    # split into argv tokens so multi-arg commands (e.g. "bandit -r .")
+    # reach uv run as separate arguments instead of one invalid token
+    args = shlex.split(command)
+    # run the command with uv
+    result = subprocess.run(
+        ["uv", "run", *args],
+        cwd=SANDBOX_DIR,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    # surface stdout, stderr, and exit code -- returning stdout alone hid
+    # failures (e.g. "program not found") from the calling agent
+    return (
+        f"exit code: {result.returncode}\n"
+        f"stdout:\n{result.stdout}\n"
+        f"stderr:\n{result.stderr}"
+    )
 
 # set all the sandbox tools
-sandbox_tools = [list_sandbox_files, read_sandbox_file, write_sandbox_file, run_sandbox_python]
+sandbox_tools = [
+    list_sandbox_files,
+    read_sandbox_file,
+    write_sandbox_file,
+    install_sandbox_package,
+    run_sandbox_python,
+]
 
 # this function does not cache results
 def _never_cache(*_args, **_kwargs) -> bool:

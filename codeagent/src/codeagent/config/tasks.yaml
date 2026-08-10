@@ -1,4 +1,5 @@
 design_task:
+  name: design_task
   description: >
     Take the high level requirements described here and prepare a detailed design for the engineering team;
     Here are the requirements: {requirements}
@@ -15,31 +16,44 @@ design_task:
   output_file: sandbox/design.md
 
 code_task:
+  name: code_task
   description: >
     Write a python code that implements the design described by the engineering lead, in order to achieve the requirements.
     Here are the requirements: {requirements}
     MANDATORY: Use SQLAlchemy (declarative ORM models, Session queries) for all database access. Do not use raw
     sqlite3, and do not build SQL by concatenating or interpolating any value (including column names) into a
     string. This prevents SQL injection by construction instead of relying on manual parameterization.
+    Also when you are done writing and testing the code write a README.md in the sandbox directory, with instructions on how to run
+    the program.
   expected_output: >
     Python files written to the sandbox and tested that implement the design and achieve the requirements.
     IMPORTANT: Use your sandbox tools to write and check the code.
+    Output a README.md file to the sandbox that contains the instructions on how to run the program.
   agent: full_stack_engineer
   context:
     - design_task
 
 test_task:
-  description: > 
+  name: test_task
+  description: >
     Write unit tests for the system, in a single test file, using pytest.
     Fix any errors in the code so that the unit tests pass.
     Keep working until all unit tests pass.
     Also write integration tests and ensure they all pass
     If you change any  code, ensure that the unit tests and integration tests pass and the app still works
     Avoid making any changes that might break the text based application.
+    Before writing your final answer, run the full test file with your sandbox tools (e.g. "pytest -v
+    <filename>") and read the real pass/fail output. Never guess or assume the result.
   expected_output: >
-    A file that contains all the unit tests.
-    A file that contains all the integration tests.
-    Output a summary of the results of the unit tests and integration tests.
+    Your final answer is written verbatim to test_summary.md, so it MUST be plain-English prose and a markdown
+    table -- NEVER source code, and NEVER a copy/dump of any file's contents. Do not include Python code, import
+    statements, or file contents anywhere in your final answer. Structure your final answer exactly as:
+    1. A one-paragraph plain-English overview of what was tested.
+    2. A markdown table with one row per test function: columns "Test" (the function name), "What it verifies"
+       (one plain-English sentence describing the behavior it checks), and "Result" (PASS or FAIL, taken from the
+       real pytest output you just ran).
+    3. The final summary line of the actual "pytest -v" output (e.g. "5 passed in 3.80s"), quoted verbatim as
+       evidence that you actually ran it.
   agent: test_engineer
   context:
     - code_task
@@ -47,16 +61,35 @@ test_task:
   output_file: sandbox/test_summary.md
 
 security_task:
+  name: security_task
   description: >
-    Write penetration tests for the system to ensure that there are no vulnerabilities in the code.
-    Run bandit which is an open source security tool to ensure there are no medium or high vulnerabilites in the system.
+    Write penetration tests for the system in their own dedicated file, separate from the test_engineer's
+    unit/integration test file. These must actively attempt exploits against the running system -- SQL injection
+    payloads, authentication/authorization bypass attempts, and malformed or boundary-violating input -- not
+    assertions copied from elsewhere.
+    Before writing your final answer, run your penetration test file with your sandbox tools (e.g. "pytest -v
+    <your_pentest_filename>") and read the real pass/fail output. Never guess or assume the result.
+    Run bandit, an open source security tool, with your sandbox tools (e.g. "bandit -r .") to ensure there are no
+    medium or high severity vulnerabilities in the system. Read the real bandit output -- never guess or assume
+    its result.
     Specifically check that no code builds SQL by string concatenation or f-string/format interpolation (bandit
     rule B608) and that all database access goes through SQLAlchemy -- if you find raw SQL string-building anywhere,
     treat it as a vulnerability to fix, not just a bandit warning to suppress.
+    If bandit or your penetration tests find anything, fix the underlying code and re-run both until they're clean.
   expected_output: >
-    A file that contains all the penetration tests.
-    Output a summary of the results of the penetration tests.
-    Output a summary of the results of the security scan.
+    Your final answer is written verbatim to security_results.md, so it MUST be plain-English prose and markdown
+    -- NEVER source code, and NEVER a copy/dump of any application file's contents. Do not include Python code,
+    import statements, or file contents anywhere in your final answer except inside the bandit output block
+    described below. Structure your final answer exactly as:
+    1. A one-paragraph plain-English overview of what was tested and scanned, including the name of your
+       penetration test file.
+    2. A markdown table with one row per penetration test: columns "Test" (the function name), "Attack it
+       simulates" (one plain-English sentence), and "Result" (PASS or FAIL, taken from the real pytest output you
+       just ran).
+    3. A "Bandit Scan Results" section containing the FULL, verbatim output of the "bandit -r ." command you ran
+       (the severity/confidence counts and every individual finding) -- not a paraphrase or summary of it.
+    4. A closing summary stating the final severity counts and explicitly confirming whether any medium/high
+       issues remain.
   agent: security_engineer
   context:
     - code_task

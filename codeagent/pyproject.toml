@@ -10,13 +10,13 @@ dependencies = [
 ]
 
 [project.scripts]
-codeagent = "codeagent.main:run"
-run_crew = "codeagent.main:run"
-run_tui = "codeagent.main:run_tui"
-train = "codeagent.main:train"
-replay = "codeagent.main:replay"
-test = "codeagent.main:test"
-run_with_trigger = "codeagent.main:run_with_trigger"
+codeagent = "codeagent.backend.main:run"
+run_crew = "codeagent.backend.main:run"
+run_tui = "codeagent.backend.main:run_tui"
+train = "codeagent.backend.main:train"
+replay = "codeagent.backend.main:replay"
+test = "codeagent.backend.main:test"
+run_with_trigger = "codeagent.backend.main:run_with_trigger"
 
 [build-system]
 requires = ["hatchling"]
@@ -24,3 +24,15 @@ build-backend = "hatchling.build"
 
 [tool.crewai]
 type = "crew"
+
+[tool.uv.workspace]
+# The sandbox is a self-contained scratch project the agents rebuild from
+# scratch on every run (see tools/sandbox_tools.py's reset_sandbox()) --
+# `uv init` auto-joins the nearest ancestor workspace unless explicitly
+# excluded, which previously merged codeagent's own crewai[tools] deps with
+# the sandbox's fastapi/sqlalchemy/etc into one lockfile and caused pydantic
+# version conflicts + a python-version mismatch between the two projects'
+# venvs. Excluding it keeps the sandbox fully independent.
+exclude = [
+    "sandbox",
+]
