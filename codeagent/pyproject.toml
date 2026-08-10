@@ -6,13 +6,25 @@ authors = [{ name = "Your Name", email = "you@example.com" }]
 requires-python = ">=3.10,<3.14"
 dependencies = [
     "crewai[tools]==1.14.4",
-    "textual>=0.60"
+    "textual>=0.60",
+    "httpx>=0.27",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0",
+    "psycopg2-binary>=2.9",
+    "alembic>=1.13",
+    "firebase-admin>=6.5",
+    "python-multipart>=0.0.9",
+    "python-dotenv>=1.0",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24"
 ]
 
 [project.scripts]
 codeagent = "codeagent.backend.main:run"
 run_crew = "codeagent.backend.main:run"
 run_tui = "codeagent.backend.main:run_tui"
+run_api = "codeagent.backend.main:run_api"
 train = "codeagent.backend.main:train"
 replay = "codeagent.backend.main:replay"
 test = "codeagent.backend.main:test"
@@ -24,6 +36,9 @@ build-backend = "hatchling.build"
 
 [tool.crewai]
 type = "crew"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
 
 [tool.uv.workspace]
 # The sandbox is a self-contained scratch project the agents rebuild from

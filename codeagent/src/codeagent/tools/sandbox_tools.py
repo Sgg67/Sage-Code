@@ -10,6 +10,25 @@ import subprocess
 SANDBOX_DIR = Path(__file__).parents[3] / "sandbox"
 SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
 
+# resolve a filename to a path guaranteed to stay inside SANDBOX_DIR, so an
+# agent (whether by its own action or a prompt-injected one) can't read/write
+# outside the sandbox via "../../.env", an absolute path, or a symlink --
+# Path.__truediv__ with an absolute right-hand side silently replaces the
+# base entirely, so this must be checked, not just joined.
+class SandboxPathError(ValueError):
+    pass
+
+
+def _resolve_in_sandbox(filename: str) -> Path:
+    candidate = (SANDBOX_DIR / filename).resolve()
+    sandbox_root = SANDBOX_DIR.resolve()
+    if candidate != sandbox_root and sandbox_root not in candidate.parents:
+        raise SandboxPathError(
+            f"'{filename}' resolves outside the sandbox directory and is not allowed."
+        )
+    return candidate
+
+
 # uv's cache and this project live on volumes/paths that don't support
 # hardlinking (e.g. a redirected Downloads folder), so every `uv` install
 # prints "Failed to hardlink files... falling back to full copy". The
@@ -78,8 +97,11 @@ def read_sandbox_file(filename: str) -> str:
     Returns: The file's contents, or a message if the file does not exist.
     """
 
-    # get the filepath of the sandbox
-    path = SANDBOX_DIR / filename
+    # get the filepath of the sandbox, rejecting anything that escapes it
+    try:
+        path = _resolve_in_sandbox(filename)
+    except SandboxPathError as exc:
+        return str(exc)
     # if the file path does not exist, return no such file in sandbox
     if not path.is_file():
         return f"No such file in the sandbox: {filename}"
@@ -100,8 +122,11 @@ def write_sandbox_file(filename: str, content: str) -> str:
         A confirmation message.
     """
 
-    # get the path of the file
-    path = SANDBOX_DIR / filename
+    # get the path of the file, rejecting anything that escapes the sandbox
+    try:
+        path = _resolve_in_sandbox(filename)
+    except SandboxPathError as exc:
+        return str(exc)
     # write to the file
     path.write_text(content)
     # return the amount of characters returned to the file
@@ -126,7 +151,9 @@ def install_sandbox_package(package: str) -> str:
         The combined stdout/stderr and exit code of `uv add`, so you can
         confirm the install actually succeeded before relying on it.
     """
+    # get the args for a command you may have to install
     args = shlex.split(package)
+    # install a necessary dependency that is necessary for the application to run
     result = subprocess.run(
         ["uv", "add", *args],
         cwd=SANDBOX_DIR,
@@ -134,6 +161,7 @@ def install_sandbox_package(package: str) -> str:
         text=True,
         timeout=300,
     )
+    # otherwise return and exit code signifying that an error occured
     return (
         f"exit code: {result.returncode}\n"
         f"stdout:\n{result.stdout}\n"

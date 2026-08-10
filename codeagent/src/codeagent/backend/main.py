@@ -2,6 +2,7 @@
 # add necessary dependencies
 import sys
 import warnings
+from pathlib import Path
 from langchain.agents import create_agent
 from langchain.tools import tool
 from langchain_core.messages import HumanMessage
@@ -9,6 +10,7 @@ from langchain_core.prompts import PromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
 from datetime import datetime
 from codeagent.backend.crew import Codeagent
+from codeagent.backend.guardrail import screen_requirements
 import json
 from dotenv import load_dotenv
 
@@ -18,10 +20,28 @@ load_dotenv()
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
 
 
+# Depending on the model/response shape, a message's .content is either a
+# plain string or a list of content blocks (e.g.
+# [{"type": "text", "text": "...", "extras": {...}}]) -- normalize to a
+# plain string so callers (and _redact_secrets, which expects a string)
+# don't choke on the list form.
+def _message_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            block.get("text", "") if isinstance(block, dict) else str(block)
+            for block in content
+        )
+    return str(content)
+
+
 # get the topic header
 def get_topic_header(requirements):
     # call gemini to get the topic header of the project based on the requirements
-    llm = ChatGoogleGenerativeAI(temperature=0, model="gemini-3.5-flash")
+    # timeout so a stalled request fails fast instead of hanging the UI
+    # indefinitely (the caller's try/except then shows a friendly error)
+    llm = ChatGoogleGenerativeAI(temperature=0, model="gemini-3.5-flash", timeout=30)
     # create the agent
     agent = create_agent(model=llm)
     # call the agent
@@ -34,7 +54,25 @@ def get_topic_header(requirements):
     # "structured_response" (that key only appears when a response_format
     # schema is passed to create_agent). Pull the plain text of the agent's
     # final reply instead.
-    return result["messages"][-1].content
+    return _message_text(result["messages"][-1].content)
+
+
+# answer a standalone coding/security question directly, without spinning up
+# the full design/build/test/security crew (see guardrail.py's intent field)
+def answer_question(question: str) -> str:
+    # timeout so a stalled request fails fast instead of hanging the UI
+    # indefinitely (the caller's try/except then shows a friendly error)
+    llm = ChatGoogleGenerativeAI(temperature=0, model="gemini-3.5-flash", timeout=30)
+    agent = create_agent(model=llm)
+    result = agent.invoke({
+        "messages": HumanMessage(
+            content=(
+                "You are a helpful coding and software-security assistant. "
+                f"Answer the following question clearly and concisely:\n\n{question}"
+            )
+        )
+    })
+    return _message_text(result["messages"][-1].content)
 
 
 # method that runs the agent
@@ -44,6 +82,13 @@ def run():
     """
     # prompt the user for what they want to build today
     requirements = input("what do you want to build today? ")
+
+    # screen the request before it reaches Gemini or the crew
+    guard = screen_requirements(requirements)
+    if not guard.allowed:
+        print(guard.message)
+        return
+
     # the input is the requirements and the topic header
     inputs = {
         "requirements": requirements,
@@ -55,6 +100,22 @@ def run():
         Codeagent().crew().kickoff(inputs=inputs)
     except Exception as e:
         raise Exception(f"An error occurred while running the crew: {e}")
+
+# start the auth/FastAPI backend (main_endpoints.py) with uvicorn
+def run_api(host: str = "127.0.0.1", port: int = 8000) -> None:
+    """
+    Run the FastAPI auth backend (main_endpoints:app) with uvicorn.
+
+    main_endpoints.py / routers/auth.py use bare imports (`from models import
+    Users`, `from database import ...`) rather than package-relative ones, so
+    the app must be loaded with backend/ itself on sys.path -- passed here as
+    uvicorn's app_dir -- rather than as part of the codeagent.backend package.
+    """
+    import uvicorn
+
+    backend_dir = Path(__file__).parent
+    uvicorn.run("main_endpoints:app", host=host, port=port, app_dir=str(backend_dir))
+
 
 # run the app via the textual terminal
 def run_tui():
@@ -137,6 +198,12 @@ def run_with_trigger():
 
     # prompt user of what they want to build today
     requirements = input("what do you want to build today? ")
+
+    # screen the request before it reaches Gemini or the crew
+    guard = screen_requirements(requirements)
+    if not guard.allowed:
+        raise Exception(guard.message)
+
     # get the inputs of crewai_trigger_payload, requirements, and topic
     inputs = {
         "crewai_trigger_payload": trigger_payload,

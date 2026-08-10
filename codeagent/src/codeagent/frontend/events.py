@@ -14,12 +14,15 @@ is imported by terminal.py at app startup, a module-level crewai import would
 make the TUI take that long just to show its first frame.
 """
 
+# import annotations from future
 from __future__ import annotations
 
+# import dataclass and typing
 from dataclasses import dataclass
 from typing import Any, Callable
 
 
+# setup a ui event
 @dataclass
 class UiEvent:
     """A crewAI lifecycle event, normalized for display in the transcript.
@@ -41,7 +44,7 @@ class UiEvent:
     output: the tool/agent/task's raw output or error, present on
         *_completed/*_failed/tool_finished/tool_error events.
     """
-
+    # set attributes of an agent
     kind: str
     agent: str | None
     text: str
@@ -51,20 +54,24 @@ class UiEvent:
     output: Any = None
 
 
+# set the role of the agent
 def _agent_role(event: Any) -> str | None:
     """crewAI events expose the acting agent via `.agent_role`; absent on crew/task events."""
     return getattr(event, "agent_role", None)
 
 
+# preview the output
 def _preview(value: Any, limit: int = 300) -> str:
     """Truncates long tool/agent output so a single transcript line stays readable."""
     text = str(value)
     return text if len(text) <= limit else text[:limit] + "…"
 
 
+# have a listener class
 _listener_class: type | None = None
 
 
+# create a listener class
 def _get_listener_class() -> type:
     """Builds (once) and caches the TranscriptEventListener class.
 
@@ -73,10 +80,13 @@ def _get_listener_class() -> type:
     `import crewai` is the multi-second cost this module exists to avoid
     paying just to show the TUI's first frame.
     """
+    # set up a global listener class variable
     global _listener_class
+    # if the listener class does not exist return ma listener class
     if _listener_class is not None:
         return _listener_class
 
+    # import crewai events 
     from crewai.events import (
         AgentExecutionCompletedEvent,
         AgentExecutionErrorEvent,
@@ -93,6 +103,7 @@ def _get_listener_class() -> type:
         ToolUsageStartedEvent,
     )
 
+    # have an event listener classs
     class TranscriptEventListener(BaseEventListener):
         """Subscribes to crewAI's global event bus and forwards each event as a UiEvent.
 
@@ -105,10 +116,11 @@ def _get_listener_class() -> type:
         def __init__(self, on_event: Callable[[UiEvent], None]) -> None:
             super().__init__()
             self.on_event = on_event
-
+        # setup an event listener
         def setup_listeners(self, bus) -> None:
             # Crew-level: overall kickoff lifecycle.
             @bus.on(CrewKickoffStartedEvent)
+            # start the crew
             def _crew_started(source, event):
                 self.on_event(
                     UiEvent(
@@ -119,7 +131,7 @@ def _get_listener_class() -> type:
                         "design, code, tests, and security review in order.",
                     )
                 )
-
+            # crew is completed
             @bus.on(CrewKickoffCompletedEvent)
             def _crew_completed(source, event):
                 self.on_event(
@@ -131,7 +143,7 @@ def _get_listener_class() -> type:
                         output=event.output,
                     )
                 )
-
+            # crew failed
             @bus.on(CrewKickoffFailedEvent)
             def _crew_failed(source, event):
                 self.on_event(UiEvent("crew_failed", None, str(event.error)))
@@ -145,7 +157,7 @@ def _get_listener_class() -> type:
                         "task_started", None, event.task_name or "task", task_name=event.task_name
                     )
                 )
-
+            # ui updates when the task completes
             @bus.on(TaskCompletedEvent)
             def _task_completed(source, event):
                 self.on_event(
@@ -154,6 +166,7 @@ def _get_listener_class() -> type:
                     )
                 )
 
+            # ui updates when the task fails
             @bus.on(TaskFailedEvent)
             def _task_failed(source, event):
                 self.on_event(
@@ -171,6 +184,7 @@ def _get_listener_class() -> type:
             def _agent_started(source, event):
                 self.on_event(UiEvent("agent_started", _agent_role(event), "started working"))
 
+            # Agent completes and ui updates
             @bus.on(AgentExecutionCompletedEvent)
             def _agent_completed(source, event):
                 self.on_event(
@@ -182,6 +196,7 @@ def _get_listener_class() -> type:
                     )
                 )
 
+            # throws an agent error
             @bus.on(AgentExecutionErrorEvent)
             def _agent_error(source, event):
                 self.on_event(
@@ -202,6 +217,7 @@ def _get_listener_class() -> type:
                     )
                 )
 
+            # check that an agents particular tool finished
             @bus.on(ToolUsageFinishedEvent)
             def _tool_finished(source, event):
                 self.on_event(
@@ -215,7 +231,7 @@ def _get_listener_class() -> type:
                         output=event.output,
                     )
                 )
-
+            # show that there is an error that happens with the tool
             @bus.on(ToolUsageErrorEvent)
             def _tool_error(source, event):
                 self.on_event(
@@ -229,11 +245,13 @@ def _get_listener_class() -> type:
                         output=event.error,
                     )
                 )
-
+    # add a transcript listener
     _listener_class = TranscriptEventListener
+    # return the listener class
     return _listener_class
 
 
+# install the listener
 def install_listener(on_event: Callable[[UiEvent], None]) -> Any:
     """Creates a listener; BaseEventListener.__init__ registers it on crewai_event_bus.
 
@@ -241,5 +259,6 @@ def install_listener(on_event: Callable[[UiEvent], None]) -> Any:
     from the background worker thread) -- the listener stays registered on
     crewAI's process-wide event bus for the app's lifetime.
     """
+    # call and return the listener class
     listener_class = _get_listener_class()
     return listener_class(on_event)

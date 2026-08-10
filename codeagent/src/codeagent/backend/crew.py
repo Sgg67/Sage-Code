@@ -1,23 +1,8 @@
 # import necessary dependencies
-import os
-
-from crewai import LLM, Agent, Crew, Process, Task
+from crewai import Agent, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 from crewai.agents.agent_builder.base_agent import BaseAgent
 from ..tools.sandbox_tools import sandbox_tools
-
-
-def _llm_override() -> LLM | None:
-    """Lets all 4 agents' LLM be swapped via .env instead of editing
-    agents.yaml, e.g. for local testing with Ollama without spending Gemini
-    API credits: set CODEAGENT_LLM=ollama/llama3.2 (and CODEAGENT_LLM_BASE_URL
-    if Ollama isn't at the default http://localhost:11434). Unset/remove it
-    to fall back to whatever each agent's config in agents.yaml specifies."""
-    model = os.environ.get("CODEAGENT_LLM")
-    if not model:
-        return None
-    base_url = os.environ.get("CODEAGENT_LLM_BASE_URL")
-    return LLM(model=model, base_url=base_url) if base_url else LLM(model=model)
 
 
 @CrewBase
@@ -43,50 +28,42 @@ class Codeagent():
     # set the engineering lead with an mcp for design
     @agent
     def engineering_lead(self) -> Agent:
-        kwargs = dict(
+        return Agent(
             config=self.agents_config['engineering_lead'],
-            verbose=True,
+            # verbose=False -- crewAI's own boxed console output is off; the
+            # Textual TUI narrates everything via its own event listener
+            # instead (see frontend/events.py + terminal.py), keeping the
+            # blue sage-code look instead of crewAI's default console style.
+            verbose=False,
             mcps=["https://mcp.context7.com/mcp"]
         )
-        if (llm := _llm_override()) is not None:
-            kwargs["llm"] = llm
-        return Agent(**kwargs)
 
     # set the full stack engineer
     @agent
     def full_stack_engineer(self) -> Agent:
-        kwargs = dict(
+        return Agent(
             config=self.agents_config['full_stack_engineer'],
-            verbose=True,
+            verbose=False,
             tools=sandbox_tools
         )
-        if (llm := _llm_override()) is not None:
-            kwargs["llm"] = llm
-        return Agent(**kwargs)
 
     # set the test engineer
     @agent
     def test_engineer(self) -> Agent:
-        kwargs = dict(
+        return Agent(
             config=self.agents_config['test_engineer'],
-            verbose=True,
+            verbose=False,
             tools=sandbox_tools
         )
-        if (llm := _llm_override()) is not None:
-            kwargs["llm"] = llm
-        return Agent(**kwargs)
 
     # set the security engineer
     @agent
     def security_engineer(self) -> Agent:
-        kwargs = dict(
+        return Agent(
             config=self.agents_config['security_engineer'],
-            verbose=True,
+            verbose=False,
             tools=sandbox_tools
         )
-        if (llm := _llm_override()) is not None:
-            kwargs["llm"] = llm
-        return Agent(**kwargs)
 
     # set the design task
     @task
@@ -127,6 +104,7 @@ class Codeagent():
             agents=self.agents, # Automatically created by the @agent decorator
             tasks=self.tasks, # Automatically created by the @task decorator
             process=Process.sequential,
-            verbose=True,
-            tracing=True
+            verbose=False,
+            tracing=True,
+            memory=True,
         )

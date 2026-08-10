@@ -1,14 +1,12 @@
-from fastapi import FastAPI, Request, status, HTTPException
+# import necessary dependencies
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from database import engine
-from models.models import Users
-from routers import auth
-from routers.auth import get_current_user
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
+from routers import auth, sessions
 
+# start up the fast api endpoint
 app = FastAPI()
 
+# add middleware to the endpoints for proper access
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -17,22 +15,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-Users.metadata.create_all(bind=engine)
-
-app.mount("/static", StaticFiles(directory="./static"), name="static")
-
-@app.get("/")
-async def test(request: Request):
-    try:
-        user = await get_current_user(request)
-        if user is None:
-            return RedirectResponse(url="/auth/login-page", status_code=status.HTTP_302_FOUND)
-    except HTTPException:
-        return RedirectResponse(url="/auth/login-page", status_code=status.HTTP_302_FOUND)
-    return RedirectResponse(url="/todos/todo-page", status_code=status.HTTP_302_FOUND)
+# Schema (users/sessions/messages tables) is owned by Alembic migrations
+# (see codeagent/alembic/) -- run `alembic upgrade head` before starting the
+# app instead of relying on create_all() here, which can't handle column
+# changes on an existing Neon database.
 
 @app.get("/healthy")
 def health_check():
     return {'status': 'Healthy'}
 
+# include the auth router
 app.include_router(auth.router)
+
+# include the session router
+app.include_router(sessions.router)
+

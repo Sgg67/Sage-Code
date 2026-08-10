@@ -1,0 +1,6 @@
+{
+    "python.analysis.extraPaths": [
+        "./codeagent/src/codeagent/backend",
+        "./codeagent/src/codeagent/backend/tests"
+    ]
+}
