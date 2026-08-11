@@ -52,7 +52,7 @@ flowchart TD
     Guardrail -->|"greeting / harmful /\nprompt injection / chitchat /\noff-topic"| Reply[Reply directly,\nno crew invoked]
     Reply --> Guardrail
 
-    Guardrail -->|"allowed: code or\nsecurity related"| Lead[Engineering lead\ndesigns the system]
+    Guardrail -->|"allowed: code task"| Lead[Engineering lead\ndesigns the system]
 
     Lead --> FSE[Full-stack engineer\nwrites frontend + backend code]
 
