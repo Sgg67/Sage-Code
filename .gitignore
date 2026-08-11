@@ -5,3 +5,4 @@ __pycache__/
 codeagent/logs/
 codeagent/sandbox/
 codeagent/.venv/
+firebase_creds.json

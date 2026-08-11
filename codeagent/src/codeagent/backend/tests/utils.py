@@ -47,7 +47,6 @@ def test_user():
         username="sageman",
         email = "sageyanoff@gmail.com",
         firebase_uid="test-firebase-uid-123",
-        hashed_password=None,
     )
     # test the connection to the db
     db = TestingSessionLocal()
@@ -57,7 +56,12 @@ def test_user():
     db.commit()
     # return user as it appears, because it is better for memory
     yield user
-    # otherwise connect to users and delete test user
+    # Tear down every table touched by a test, not just users -- the engine
+    # is a single shared in-memory SQLite instance across the whole test
+    # run, so leftover sessions/messages from one test would otherwise leak
+    # into the next test's queries (e.g. "list only my own sessions" tests).
     with engine.connect() as connection:
-       connection.execute(text("DELETE FROM users;"))
-       connection.commit()
+        connection.execute(text("DELETE FROM messages;"))
+        connection.execute(text("DELETE FROM sessions;"))
+        connection.execute(text("DELETE FROM users;"))
+        connection.commit()

@@ -126,7 +126,6 @@ async def create_user(db: db_dependency, create_user_request: CreateUserRequest)
         email = create_user_request.email,
         username = create_user_request.username,
         firebase_uid = firebase_user.uid,
-        hashed_password=None,
         is_active=True,
         role="user",
     )
@@ -182,7 +181,8 @@ async def login_for_access_token(form_data: Annotated[OAuth2PasswordRequestForm,
         db.commit()
 
     # return the bearer token (Firebase's ID token)
+    # "bearer" here is the fixed OAuth2 token_type value, not a credential.
     return {
         "access_token": firebase_result["idToken"],
-        "token_type": "bearer"
+        "token_type": "bearer"  # nosec B105
     }

@@ -178,7 +178,7 @@ class HistoryScreen(ModalScreen[ChatSession | None]):
     def on_mount(self) -> None:
         self._load_chats()
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="load_chats")
     def _load_chats(self) -> None:
         try:
             chats = list_sessions(self._auth_session)
@@ -243,7 +243,7 @@ class HistoryScreen(ModalScreen[ChatSession | None]):
             self._pending_delete = None
             self.query_one("#confirm-delete").remove_class("visible")
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="delete_pending")
     def _delete_pending(self) -> None:
         chat = self._pending_delete
         if chat is None:

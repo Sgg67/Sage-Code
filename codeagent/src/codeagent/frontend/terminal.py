@@ -58,7 +58,8 @@ from codeagent.frontend.history_screen import HistoryScreen
 # login form -- never reach chat_history or the messages table in plaintext.
 # Excludes common non-secret words (e.g. "password validation") so requests
 # to build auth features aren't mangled.
-_NON_SECRET_WORDS = (
+# Word list for a redaction regex, not a credential.
+_NON_SECRET_WORDS = (  # nosec B105
     r"(?:validation|field|policy|reset|hash(?:ing|ed)?|requirements?|"
     r"strength|input|screen|form|page|prompt|check(?:ing|er)?|rules?)"
 )
@@ -291,20 +292,20 @@ def _describe_tool_finished(tool_name: str | None, args: Any, output: Any) -> st
     return f"finished using {tool_name}"
 
 
-# Maps UiEvent.kind -> (rich text style, glyph) used as the transcript line prefix.
+# Maps UiEvent.kind -> rich text style used for the transcript line's text.
 EVENT_STYLES = {
-    "crew_started": ("bold white", "▶"),
-    "crew_completed": ("bold green", "✔"),
-    "crew_failed": ("bold red", "✘"),
-    "task_started": ("bold blue", "▶"),
-    "task_completed": ("bold green", "✔"),
-    "task_failed": ("bold red", "✘"),
-    "agent_started": ("white", "…"),
-    "agent_completed": ("white", "✔"),
-    "agent_error": ("bold red", "✘"),
-    "tool_started": ("dim white", "→"),
-    "tool_finished": ("dim white", "←"),
-    "tool_error": ("bold red", "✘"),
+    "crew_started": "bold white",
+    "crew_completed": "bold green",
+    "crew_failed": "bold red",
+    "task_started": "bold blue",
+    "task_completed": "bold green",
+    "task_failed": "bold red",
+    "agent_started": "white",
+    "agent_completed": "white",
+    "agent_error": "bold red",
+    "tool_started": "dim white",
+    "tool_finished": "dim white",
+    "tool_error": "bold red",
 }
 
 # set the scale of the banner
@@ -569,12 +570,12 @@ class CodeagentApp(App):
 
         # set the status, role and other information related to the event
         status = self.query_one(StatusPanel)
-        style, glyph = EVENT_STYLES.get(event.kind, ("white", "•"))
+        style = EVENT_STYLES.get(event.kind, "white")
         role = _norm_role(event.agent)
         agent_color = AGENT_COLORS.get(role, "white")
         label = AGENT_LABELS.get(role, role or None)
         prefix = f"[{agent_color}]{label}[/{agent_color}] " if label else ""
-        line = f"[{style}]{glyph}[/{style}] {prefix}{self._narrate(event)}"
+        line = f"[{style}]{prefix}{self._narrate(event)}[/{style}]"
         self._log(line)
 
         # check what the task is currently running or completed
@@ -709,14 +710,21 @@ class CodeagentApp(App):
         if chat is None:
             return
         if chat.id == -1:
-            # "New chat" was picked: drop any in-progress chat and start fresh.
+            # "New chat" was picked: drop any in-progress chat and reset the
+            # screen back to the idle state, same as app startup -- clearing
+            # the transcript so the old conversation doesn't linger in the
+            # same box as the new one.
             self.chat_session = None
             self.chat_history = []
-            self._log("[bold]Starting a new chat.[/bold]")
+            self.query_one("#transcript", RichLog).clear()
+            self.query_one("#transcript-scroll").remove_class("active")
+            self.query_one("#status").remove_class("active")
+            self.query_one("#banner").remove_class("hidden")
+            self.query_one("#prompt", Input).focus()
             return
         self._resume_chat(chat)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="resume_chat")
     def _resume_chat(self, chat: ChatSession) -> None:
         """Loads a saved chat's messages as this run's short-term memory and
         replays them into the transcript so the user can see where they left off."""
@@ -740,7 +748,7 @@ class CodeagentApp(App):
 
         self.call_from_thread(_replay)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="run_crew")
     def run_crew(self, requirements: str) -> None:
         """Runs the crew off the UI thread so the app stays responsive while it works.
 
@@ -775,20 +783,14 @@ class CodeagentApp(App):
         except Exception:
             logging.exception("screen_requirements failed")
             self._save_message("assistant", _SYSTEM_BUSY_MESSAGE)
-            self.call_from_thread(
-                self._render_event,
-                UiEvent("crew_failed", None, _SYSTEM_BUSY_MESSAGE),
-            )
+            self.call_from_thread(self._log, f"[bold]sage:[/bold] {_SYSTEM_BUSY_MESSAGE}")
             self.call_from_thread(self._re_enable_prompt)
             return
 
         if not guard.allowed:
             friendly_message = guard.message
             self._save_message("assistant", friendly_message)
-            self.call_from_thread(
-                self._render_event,
-                UiEvent("crew_failed", None, friendly_message),
-            )
+            self.call_from_thread(self._log, f"[bold]sage:[/bold] {friendly_message}")
             self.call_from_thread(self._re_enable_prompt)
             return
 
@@ -804,10 +806,7 @@ class CodeagentApp(App):
             except Exception:
                 logging.exception("answer_question failed")
                 assistant_summary = _SYSTEM_BUSY_MESSAGE
-                self.call_from_thread(
-                    self._render_event,
-                    UiEvent("crew_failed", None, _SYSTEM_BUSY_MESSAGE),
-                )
+                self.call_from_thread(self._log, f"[bold]sage:[/bold] {_SYSTEM_BUSY_MESSAGE}")
             finally:
                 if assistant_summary is not None:
                     self._save_message("assistant", assistant_summary)

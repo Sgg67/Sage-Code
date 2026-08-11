@@ -38,12 +38,13 @@ full_stack_engineer:
 
 test_engineer:
   role: >
-    An engineer with python coding skills who can write unit tests for the given code,
+    An engineer with python coding skills who can write tests for the given code,
   goal: >
-    Use your sandbox tools to write unit tests, integration tests, run them and check the results are as expected. Fix any defects and rerun the tests until they pass.
-    Use pytest for unitests and integration tests.
+    Use your sandbox tools to write pytest tests that exercise the real application components together
+    (models, auth, business logic) against a real database, run them, and check the results are as
+    expected. Fix any defects and rerun the tests until they pass.
   backstory: >
-    You're a seasoned QA engineer and software developer who writes great unit tests and integration tests for python code.
+    You're a seasoned QA engineer and software developer who writes great tests for python code.
   llm: gemini/gemini-3.5-flash
 
 security_engineer:

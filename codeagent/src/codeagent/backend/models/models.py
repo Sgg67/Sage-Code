@@ -13,7 +13,6 @@ class Users(Base):
     # Bridges to Firebase Authentication's identity; nullable since accounts
     # created before the Firebase migration have no Firebase identity.
     firebase_uid = Column(String, unique=True, nullable=True, index=True)
-    hashed_password = Column(String)
     is_active = Column(Boolean, default=True)
     role = Column(String, default="user")
 

@@ -7,9 +7,13 @@ from routers import auth, sessions
 app = FastAPI()
 
 # add middleware to the endpoints for proper access
+# Only the local TUI (auth_client.py's API_BASE_URL) ever calls this API, so
+# origins are pinned to localhost rather than "*" -- a wildcard origin
+# combined with allow_credentials=True is invalid per the CORS spec (browsers
+# refuse to honor it) and flagged by every security scanner.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://127.0.0.1:8000", "http://localhost:8000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

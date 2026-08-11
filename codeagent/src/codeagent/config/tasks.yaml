@@ -36,11 +36,12 @@ code_task:
 test_task:
   name: test_task
   description: >
-    Write unit tests for the system, in a single test file, using pytest.
-    Fix any errors in the code so that the unit tests pass.
-    Keep working until all unit tests pass.
-    Also write integration tests and ensure they all pass
-    If you change any  code, ensure that the unit tests and integration tests pass and the app still works
+    Write tests for the system, in a single test file, using pytest. These should exercise the real
+    application components together (models, auth, business logic) against a real database (an in-memory
+    or temporary one is fine) -- not isolated/mocked unit tests.
+    Fix any errors in the code so that the tests pass.
+    Keep working until all tests pass.
+    If you change any code, ensure that the tests still pass and the app still works.
     Avoid making any changes that might break the text based application.
     Before writing your final answer, run the full test file with your sandbox tools (e.g. "pytest -v
     <filename>") and read the real pass/fail output. Never guess or assume the result.
