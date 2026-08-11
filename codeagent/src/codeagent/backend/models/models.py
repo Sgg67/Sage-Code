@@ -10,8 +10,6 @@ class Users(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True)
     username = Column(String, unique=True)
-    # Bridges to Firebase Authentication's identity; nullable since accounts
-    # created before the Firebase migration have no Firebase identity.
     firebase_uid = Column(String, unique=True, nullable=True, index=True)
     is_active = Column(Boolean, default=True)
     role = Column(String, default="user")

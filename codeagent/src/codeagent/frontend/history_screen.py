@@ -74,14 +74,21 @@ class HistoryScreen(ModalScreen[ChatSession | None]):
     #history-list ListItem {
         height: auto;
         padding: 0 1;
+        border-bottom: solid #1c3c52;
+    }
+
+    #history-list ListItem Vertical {
+        height: auto;
     }
 
     .history-question {
+        height: 1;
         color: #5fd7ff;
         text-style: bold;
     }
 
     .history-answer {
+        height: 1;
         color: #8fb7cc;
     }
 
@@ -242,6 +249,7 @@ class HistoryScreen(ModalScreen[ChatSession | None]):
         elif event.button.id == "confirm-delete-no":
             self._pending_delete = None
             self.query_one("#confirm-delete").remove_class("visible")
+            self.query_one("#history-list", ListView).index = None
 
     @work(thread=True, exclusive=True, group="delete_pending")
     def _delete_pending(self) -> None:

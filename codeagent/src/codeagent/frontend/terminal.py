@@ -501,8 +501,13 @@ class CodeagentApp(App):
         # It's deferred to run_crew's background thread instead (see below).
 
         # Deferred to after the first layout pass, since widget .size isn't
-        # settled yet inside on_mount itself.
-        self.call_after_refresh(self._center_banner_once)
+        # settled yet inside on_mount itself. Popping AuthScreen triggers its
+        # own re-layout, so one call_after_refresh here isn't enough -- it can
+        # fire before that re-layout has actually settled #chat-body's final
+        # size, producing a stale (often 0) offset and pinning the banner to
+        # the top instead of centering it. Chaining a second one waits for
+        # that follow-up layout pass too.
+        self.call_after_refresh(lambda: self.call_after_refresh(self._center_banner_once))
 
     # function that centers the banner
     def _center_banner_once(self) -> None:

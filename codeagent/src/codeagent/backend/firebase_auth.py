@@ -105,4 +105,4 @@ def sign_in_with_password(email: str, password: str) -> dict:
         raise FirebaseSignInError(f"Could not reach Firebase: {exc}") from exc
     if resp.status_code >= 400:
         raise FirebaseSignInError(_extract_firebase_error(resp))
-    return resp.json()  # {"idToken", "localId", "email", "refreshToken", ...}
+    return resp.json()  
